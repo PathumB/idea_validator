@@ -1,26 +1,245 @@
 @import "tailwindcss";
 
+/* =====================
+   BRAND THEME (Tailwind v4 @theme)
+   ===================== */
+@theme {
+  --font-poppins: var(--font-poppins), "Poppins", sans-serif;
+
+  /* Avyanco brand colors */
+  --color-avyanco-navy: #2c3e7d;
+  --color-avyanco-navy-dark: #1a2456;
+  --color-avyanco-blue: #4998ce;
+  --color-avyanco-coral: #e05c4b;
+  --color-avyanco-light: #f4f7fc;
+  --color-avyanco-gray: #6b7280;
+  --color-avyanco-dark: #1a1f36;
+  --color-avyanco-success: #22c55e;
+  --color-avyanco-warning: #f59e0b;
+  --color-avyanco-danger: #ef4444;
+}
+
+/* =====================
+   CSS CUSTOM PROPERTIES
+   ===================== */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --gradient-hero: linear-gradient(
+    135deg,
+    #2c3e7d 0%,
+    #1a2456 60%,
+    #4998ce 100%
+  );
+  --shadow-card: 0 4px 24px rgba(44, 62, 125, 0.08);
+  --shadow-card-hover: 0 12px 40px rgba(44, 62, 125, 0.18);
+  --radius-card: 1rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* =====================
+   BASE STYLES
+   ===================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #f4f7fc;
+  color: #1a1f36;
+  font-family: var(--font-poppins), "Poppins", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* =====================
+   SCROLLBAR
+   ===================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f4f7fc;
+}
+::-webkit-scrollbar-thumb {
+  background: #4998ce;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2c3e7d;
+}
+
+/* =====================
+   KEYFRAME ANIMATIONS
+   ===================== */
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(224, 92, 75, 0.5);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 14px rgba(224, 92, 75, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(224, 92, 75, 0);
+  }
+}
+
+@keyframes count-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes score-draw {
+  from {
+    stroke-dashoffset: 339;
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+@keyframes bounce-arrow {
+  0%,
+  100% {
+    transform: translateY(0) translateX(-50%);
+  }
+  50% {
+    transform: translateY(8px) translateX(-50%);
+  }
+}
+
+@keyframes progress-bar {
+  from {
+    width: 0%;
+  }
+}
+
+/* =====================
+   UTILITY CLASSES
+   ===================== */
+.animate-pulse-ring {
+  animation: pulse-ring 2s infinite;
+}
+
+.animate-bounce-arrow {
+  animation: bounce-arrow 1.6s ease-in-out infinite;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.6s ease-out forwards;
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    #e8edf8 25%,
+    #f4f7fc 50%,
+    #e8edf8 75%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+/* =====================
+   COMPONENT HELPERS
+   ===================== */
+.card {
+  background: #ffffff;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #e05c4b 0%, #c94535 100%);
+  color: white;
+  font-weight: 600;
+  border-radius: 9999px;
+  padding: 0.75rem 2rem;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(224, 92, 75, 0.35);
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(224, 92, 75, 0.45);
+}
+
+.btn-secondary {
+  background: transparent;
+  border: 2px solid #2c3e7d;
+  color: #2c3e7d;
+  font-weight: 600;
+  border-radius: 9999px;
+  padding: 0.75rem 2rem;
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: #2c3e7d;
+  color: white;
+}
+
+.gradient-hero {
+  background: var(--gradient-hero);
+}
+
+/* Loading step reveal */
+.loading-step {
+  opacity: 0;
+  transform: translateX(-12px);
+  transition: all 0.4s ease;
+}
+.loading-step.active {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Gauge animation */
+.gauge-arc {
+  animation: score-draw 1.5s ease-out forwards;
+}
+
+/* Progress bar animation */
+.progress-fill {
+  animation: progress-bar 1.2s ease-out forwards;
 }
