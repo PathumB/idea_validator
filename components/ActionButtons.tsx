@@ -37,7 +37,7 @@ export default function ActionButtons({ results, formData }: Props) {
         id="pdf-download-btn"
         onClick={handlePDF}
         disabled={pdfLoading}
-        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-sm transition-all border-2 hover:bg-gray-50 disabled:opacity-60"
+        className="flex-1 hover:cursor-pointer inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-sm transition-all border-2 hover:bg-gray-50 disabled:opacity-60"
         style={{ borderColor: "#2c3e7d", color: "#2c3e7d" }}
       >
         {pdfLoading ? (

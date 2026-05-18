@@ -35,6 +35,11 @@ export default function Home() {
     setHistoryKey((k) => k + 1);
   };
 
+  const handleStart = () => {
+    setResults(null);
+    setFormData(null);
+  };
+
   const handleRestore = (entry: HistoryEntry) => {
     setResults(entry.results);
     setFormData(entry.formData);
@@ -64,7 +69,7 @@ export default function Home() {
         <HeroSection />
 
         {/* Validator Form — always visible */}
-        <ValidatorForm onResults={handleResults} />
+        <ValidatorForm onResults={handleResults} onStart={handleStart} />
 
         {/* Results — shown after validation */}
         {results && formData && (

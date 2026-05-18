@@ -52,54 +52,47 @@ export interface ValidationResult {
 }
 
 export function buildValidationPrompt(data: FormData): string {
-  return `You are an expert UAE business consultant and market analyst. Analyze the following business idea for the UAE market and provide a comprehensive validation report.
+  return `You are a UAE business consultant. Validate this business idea for the UAE market.
+Idea: ${data.businessIdea}
+Emirate: ${data.targetEmirate}
+Category: ${data.category.join(", ")}
+Budget: ${data.budget}
+Audience: ${data.targetAudience}
+UVP: ${data.uniqueValue}
 
-BUSINESS IDEA: ${data.businessIdea}
-TARGET EMIRATE: ${data.targetEmirate}
-BUSINESS CATEGORY: ${data.category.join(", ")}
-INVESTMENT BUDGET: ${data.budget}
-TARGET AUDIENCE: ${data.targetAudience}
-UNIQUE VALUE PROPOSITION: ${data.uniqueValue}
-
-Return ONLY a valid JSON object (no markdown, no extra text) with EXACTLY this structure:
-
+Return ONLY a valid JSON object matching this schema. No markdown wrappers or extra text:
 {
-  "ideaTitle": "Short catchy name for this business (3-6 words)",
-  "overallScore": <integer 1-100>,
-  "verdict": "<one of: Highly Viable|Viable|Needs Refinement|High Risk>",
-  "executiveSummary": "<2-3 sentence summary of the business viability in UAE>",
+  "ideaTitle": "catchy business name, 3-6 words",
+  "overallScore": 1-100,
+  "verdict": "Highly Viable|Viable|Needs Refinement|High Risk",
+  "executiveSummary": "2-3 sentences on UAE viability",
   "metrics": {
-    "marketSize": "<e.g. AED 2.4B>",
-    "growthRate": "<e.g. 12.4% CAGR>",
-    "targetAudience": "<e.g. 180,000 potential customers>",
-    "setupTimeline": "<e.g. 3-4 weeks>"
+    "marketSize": "e.g. AED 2.4B",
+    "growthRate": "e.g. 12.4% CAGR",
+    "targetAudience": "e.g. 180,000 customers",
+    "setupTimeline": "e.g. 3-4 weeks"
   },
   "competitors": [
     {
-      "name": "<competitor name>",
-      "strength": <integer 1-100>,
-      "weakness": "<their main weakness>",
-      "gap": "<the market gap you can exploit>"
+      "name": "competitor name",
+      "strength": 1-100,
+      "weakness": "main weakness",
+      "gap": "market gap you exploit"
     }
   ],
   "license": {
-    "primary": "<recommended license type e.g. Professional License - DMCC>",
-    "alternatives": ["<alt license 1>", "<alt license 2>"],
-    "estimatedCost": "<e.g. AED 15,000 - 25,000>",
-    "timeline": "<e.g. 2-3 weeks>",
-    "bestMatch": "<one sentence on why this license fits best>",
+    "primary": "e.g. Professional License - DMCC",
+    "alternatives": ["alt 1", "alt 2"],
+    "estimatedCost": "e.g. AED 15,000 - 25,000",
+    "timeline": "e.g. 2-3 weeks",
+    "bestMatch": "why this license fits",
     "avyancoLink": "https://avyanco.com/business-setup-uae/"
   },
-  "opportunities": [
-    "<opportunity 1>",
-    "<opportunity 2>",
-    "<opportunity 3>",
-    "<opportunity 4>"
-  ],
+  "opportunities": ["op 1", "op 2", "op 3", "op 4"],
   "redFlags": [
     {
-      "severity": "<CRITICAL|HIGH|MEDIUM|LOW>",
-      "issue": "<specific risk or concern>"
+      "severity": "CRITICAL|HIGH|MEDIUM|LOW",
+      "issue": "specific risk"
     }
   ],
   "avyancoServices": [
@@ -111,25 +104,12 @@ Return ONLY a valid JSON object (no markdown, no extra text) with EXACTLY this s
     "Trademark Registration"
   ],
   "nextSteps": [
-    {
-      "step": "01",
-      "title": "<action title>",
-      "description": "<1-sentence description>"
-    },
-    {
-      "step": "02",
-      "title": "<action title>",
-      "description": "<1-sentence description>"
-    },
-    {
-      "step": "03",
-      "title": "<action title>",
-      "description": "<1-sentence description>"
-    }
+    {"step": "01", "title": "action 1", "description": "1 sentence"},
+    {"step": "02", "title": "action 2", "description": "1 sentence"},
+    {"step": "03", "title": "action 3", "description": "1 sentence"}
   ]
 }
-
-Be specific and realistic about the UAE market. Include 3 competitors, 4 opportunities, and 3-4 red flags. All monetary values in AED.`;
+Be specific and realistic about the UAE market. Provide 3 competitors, 4 opportunities, and 3-4 red flags. Monetary values in AED.`;
 }
 
 export async function callGemini(prompt: string): Promise<ValidationResult> {

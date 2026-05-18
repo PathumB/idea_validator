@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { buildValidationPrompt, callGemini, FormData } from "@/lib/gemini";
+import { getCachedValidation, setCachedValidation } from "@/lib/cache";
+import { checkRateLimit, recordRequest } from "@/lib/rateLimit";
 
 export const maxDuration = 30;
 
@@ -19,6 +21,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check IP Rate limit
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      "127.0.0.1";
+
+    const rateLimitStatus = checkRateLimit(ip);
+    if (!rateLimitStatus.allowed) {
+      return Response.json(
+        {
+          error: true,
+          rateLimitExceeded: true,
+          message: "You've used your 3 free validations today. Book a consultation for unlimited access →",
+          resetTime: rateLimitStatus.resetTime,
+        },
+        { status: 429 }
+      );
+    }
+
     // Check API key is configured and not a placeholder
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === "YOUR_GEMINI_API_KEY_HERE" || apiKey.trim() === "") {
@@ -32,8 +53,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check Cache
+    const cachedResult = getCachedValidation(body.businessIdea, body.targetEmirate);
+    if (cachedResult) {
+      // Record successful request for IP rate limiting
+      recordRequest(ip);
+      return Response.json({ success: true, data: cachedResult, cached: true });
+    }
+
     const prompt = buildValidationPrompt(body);
     const result = await callGemini(prompt);
+
+    // Cache the result
+    setCachedValidation(body.businessIdea, body.targetEmirate, result);
+
+    // Record successful request for IP rate limiting
+    recordRequest(ip);
 
     return Response.json({ success: true, data: result });
   } catch (err: unknown) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Loader2, ChevronRight, AlertCircle, CheckCircle } from "lucide-react";
+import { Loader2, ChevronRight, AlertCircle, CheckCircle, MessageCircle, Phone } from "lucide-react";
 import type { FormData } from "@/lib/gemini";
 
 const EMIRATES = [
@@ -79,9 +79,10 @@ const LOADING_STEPS = [
 
 interface Props {
   onResults: (results: unknown, formData: FormData) => void;
+  onStart?: () => void;
 }
 
-export default function ValidatorForm({ onResults }: Props) {
+export default function ValidatorForm({ onResults, onStart }: Props) {
   const [formData, setFormData] = useState<FormData>({
     businessIdea: "",
     targetEmirate: "",
@@ -97,6 +98,9 @@ export default function ValidatorForm({ onResults }: Props) {
   const [progress, setProgress] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rateCount, setRateCount] = useState(0);
+  const [backendRateLimited, setBackendRateLimited] = useState(false);
+
+  const isLimited = rateCount >= MAX_DAILY || backendRateLimited;
 
   // Sync rate limit from localStorage
   useEffect(() => {
@@ -145,17 +149,24 @@ export default function ValidatorForm({ onResults }: Props) {
     e.preventDefault();
     if (!validate()) return;
 
-    if (rateCount >= MAX_DAILY) {
+    if (isLimited) {
       setSubmitError(
         `You've reached the daily limit of ${MAX_DAILY} validations. Please try again tomorrow.`
       );
       return;
     }
 
+    if (onStart) onStart();
+
     setLoading(true);
     setSubmitError(null);
     setLoadingStep(0);
     setProgress(0);
+
+    // Smooth scroll to the top of the form section to keep the loading card in view
+    setTimeout(() => {
+      document.getElementById("validate")?.scrollIntoView({ behavior: "smooth" });
+    }, 50);
 
     // Animate loading steps
     const stepInterval = setInterval(() => {
@@ -178,6 +189,14 @@ export default function ValidatorForm({ onResults }: Props) {
       clearInterval(stepInterval);
 
       if (!res.ok || json.error) {
+        if (res.status === 429 || json.rateLimitExceeded) {
+          localStorage.setItem(RATE_LIMIT_KEY, MAX_DAILY.toString());
+          setRateCount(MAX_DAILY);
+          setBackendRateLimited(true);
+          const errorObj = new Error(json.message || "Rate limit exceeded");
+          (errorObj as any).rateLimitExceeded = true;
+          throw errorObj;
+        }
         throw new Error(json.message ?? "Validation failed");
       }
 
@@ -194,14 +213,24 @@ export default function ValidatorForm({ onResults }: Props) {
     } catch (err: unknown) {
       clearInterval(stepInterval);
       setLoading(false);
-      const msg = err instanceof Error ? err.message : "Something went wrong";
 
-      let finalMsg = msg;
-      if (msg.includes("rate limit") || msg.includes("429") || msg.includes("quota")) {
-        finalMsg = "⏳ Google Gemini Free Tier Rate Limit Reached! Because this application is using a free Gemini API key from Google AI Studio, Google enforces standard limits (and occasionally asks to wait 30 seconds between calls). Please wait 30 seconds and click 'Validate My Idea' again — it will succeed!";
+      const isRateLimit =
+        (err as any).rateLimitExceeded ||
+        (err instanceof Error &&
+          (err.message.includes("limit") || err.message.includes("429")));
+
+      if (isRateLimit) {
+        setBackendRateLimited(true);
+        setSubmitError(null);
+      } else {
+        const msg = err instanceof Error ? err.message : "Something went wrong";
+        let finalMsg = msg;
+        if (msg.includes("quota")) {
+          finalMsg =
+            "⏳ Google Gemini Free Tier Rate Limit Reached! Because this application is using a free Gemini API key from Google AI Studio, Google enforces standard limits (and occasionally asks to wait 30 seconds between calls). Please wait 30 seconds and click 'Validate My Idea' again — it will succeed!";
+        }
+        setSubmitError(finalMsg);
       }
-
-      setSubmitError(finalMsg);
 
       // Smooth scroll to the top of the form section to make the error banner visible
       setTimeout(() => {
@@ -231,10 +260,11 @@ export default function ValidatorForm({ onResults }: Props) {
           <div className="mt-4 inline-flex items-center gap-2 text-xs text-gray-400 bg-white rounded-full px-4 py-1.5 border border-gray-100">
             <span
               className="w-1.5 h-1.5 rounded-full inline-block"
-              style={{ background: rateCount < MAX_DAILY ? "#22c55e" : "#ef4444" }}
+              style={{ background: !isLimited ? "#22c55e" : "#ef4444" }}
             />
-            {MAX_DAILY - rateCount} free validation
-            {MAX_DAILY - rateCount !== 1 ? "s" : ""} remaining today
+            {!isLimited
+              ? `${MAX_DAILY - rateCount} free validation${MAX_DAILY - rateCount !== 1 ? "s" : ""} remaining today`
+              : "0 free validations remaining today"}
           </div>
         </div>
 
@@ -249,7 +279,7 @@ export default function ValidatorForm({ onResults }: Props) {
               id={`example-${ex.label.replace(/[^a-zA-Z]/g, "-")}`}
               className="text-xs font-medium px-3 py-1.5 rounded-full border transition-all hover:shadow-md"
               style={{
-                cursor: rateCount >= MAX_DAILY ? "not-allowed" : "pointer",
+                cursor: isLimited ? "not-allowed" : "pointer",
                 borderColor: "#4998ce",
                 color: "#4998ce",
                 background: "white",
@@ -323,242 +353,305 @@ export default function ValidatorForm({ onResults }: Props) {
           </div>
         )}
 
-        {/* Form */}
+        {/* Form or Premium Lead Capture Block */}
         {!loading && (
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="card p-6 sm:p-8 flex flex-col gap-6">
-              {/* Business Idea */}
-              <div>
-                <label
-                  htmlFor="businessIdea"
-                  className="block text-sm font-semibold mb-1.5"
-                  style={{ color: "#1a1f36" }}
-                >
-                  Business Idea *
-                </label>
-                <textarea
-                  id="businessIdea"
-                  rows={4}
-                  maxLength={1000}
-                  placeholder="Describe your business idea in detail. What problem does it solve? What product or service are you offering?"
-                  value={formData.businessIdea}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, businessIdea: e.target.value }))
-                  }
-                  className="w-full rounded-xl border px-4 py-3 text-sm resize-none outline-none transition-all focus:border-avyanco-blue"
-                  style={{
-                    borderColor: errors.businessIdea ? "#ef4444" : "#dbe4f4",
-                    background: "#fafbff",
-                  }}
-                />
-                <div className="flex justify-between mt-1">
-                  {errors.businessIdea ? (
-                    <p className="text-xs text-red-500">{errors.businessIdea}</p>
-                  ) : (
-                    <span />
-                  )}
-                  <span className="text-xs text-gray-400">
-                    {formData.businessIdea.length}/1000
-                  </span>
-                </div>
-              </div>
-
-              {/* Emirate */}
-              <div>
-                <label
-                  htmlFor="targetEmirate"
-                  className="block text-sm font-semibold mb-1.5"
-                  style={{ color: "#1a1f36" }}
-                >
-                  Target Emirate *
-                </label>
-                <select
-                  id="targetEmirate"
-                  value={formData.targetEmirate}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, targetEmirate: e.target.value }))
-                  }
-                  className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all appearance-none"
-                  style={{
-                    borderColor: errors.targetEmirate ? "#ef4444" : "#dbe4f4",
-                    background: "#fafbff",
-                    color: formData.targetEmirate ? "#1a1f36" : "#9ca3af",
-                  }}
-                >
-                  <option value="">Select emirate...</option>
-                  {EMIRATES.map((e) => (
-                    <option key={e} value={e}>
-                      {e}
-                    </option>
-                  ))}
-                </select>
-                {errors.targetEmirate && (
-                  <p className="text-xs text-red-500 mt-1">{errors.targetEmirate}</p>
-                )}
-              </div>
-
-              {/* Category chips */}
-              <div>
-                <label className="block text-sm font-semibold mb-2" style={{ color: "#1a1f36" }}>
-                  Business Category *
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {CATEGORIES.map((cat) => {
-                    const selected = formData.category.includes(cat);
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        id={`cat-${cat.toLowerCase().replace(/[^a-z]/g, "-")}`}
-                        onClick={() => toggleCategory(cat)}
-                        className="text-xs font-medium px-3 py-1.5 rounded-full border transition-all"
-                        style={{
-                          cursor: rateCount >= MAX_DAILY ? "not-allowed" : "pointer",
-                          background: selected ? "#2c3e7d" : "white",
-                          color: selected ? "white" : "#4b5563",
-                          borderColor: selected ? "#2c3e7d" : "#e5e7eb",
-                        }}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-                {errors.category && (
-                  <p className="text-xs text-red-500 mt-1">{errors.category}</p>
-                )}
-              </div>
-
-              {/* Budget */}
-              <div>
-                <label className="block text-sm font-semibold mb-2" style={{ color: "#1a1f36" }}>
-                  Investment Budget *
-                </label>
-                <div className="flex flex-col gap-2">
-                  {BUDGETS.map((b) => {
-                    const selected = formData.budget === b;
-                    return (
-                      <label
-                        key={b}
-                        className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border transition-all"
-                        style={{
-                          borderColor: selected ? "#2c3e7d" : "#e5e7eb",
-                          background: selected ? "#eef1fb" : "white",
-                        }}
-                      >
-                        <div
-                          className="w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0"
-                          style={{
-                            borderColor: selected ? "#2c3e7d" : "#d1d5db",
-                            background: selected ? "#2c3e7d" : "transparent",
-                          }}
-                        >
-                          {selected && (
-                            <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                          )}
-                        </div>
-                        <input
-                          type="radio"
-                          name="budget"
-                          value={b}
-                          checked={selected}
-                          onChange={() => setFormData((p) => ({ ...p, budget: b }))}
-                          className="sr-only"
-                        />
-                        <span className="text-sm" style={{ color: selected ? "#2c3e7d" : "#4b5563" }}>
-                          {b}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-                {errors.budget && (
-                  <p className="text-xs text-red-500 mt-1">{errors.budget}</p>
-                )}
-              </div>
-
-              {/* Target Audience */}
-              <div>
-                <label
-                  htmlFor="targetAudience"
-                  className="block text-sm font-semibold mb-1.5"
-                  style={{ color: "#1a1f36" }}
-                >
-                  Target Audience *
-                </label>
-                <input
-                  id="targetAudience"
-                  type="text"
-                  placeholder="e.g. Expat families in Dubai, aged 30-45, middle-to-high income"
-                  value={formData.targetAudience}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, targetAudience: e.target.value }))
-                  }
-                  className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all"
-                  style={{
-                    borderColor: errors.targetAudience ? "#ef4444" : "#dbe4f4",
-                    background: "#fafbff",
-                  }}
-                />
-                {errors.targetAudience && (
-                  <p className="text-xs text-red-500 mt-1">{errors.targetAudience}</p>
-                )}
-              </div>
-
-              {/* Unique Value */}
-              <div>
-                <label
-                  htmlFor="uniqueValue"
-                  className="block text-sm font-semibold mb-1.5"
-                  style={{ color: "#1a1f36" }}
-                >
-                  Unique Value Proposition *
-                </label>
-                <input
-                  id="uniqueValue"
-                  type="text"
-                  placeholder="e.g. First app to offer same-day organic grocery delivery in Abu Dhabi"
-                  value={formData.uniqueValue}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, uniqueValue: e.target.value }))
-                  }
-                  className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all"
-                  style={{
-                    borderColor: errors.uniqueValue ? "#ef4444" : "#dbe4f4",
-                    background: "#fafbff",
-                  }}
-                />
-                {errors.uniqueValue && (
-                  <p className="text-xs text-red-500 mt-1">{errors.uniqueValue}</p>
-                )}
-              </div>
-
-              {/* Submit */}
-              <button
-                id="validate-submit-btn"
-                type="submit"
-                disabled={rateCount >= MAX_DAILY}
-                className="w-full flex items-center justify-center gap-2 font-bold text-base text-white rounded-xl py-4 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          isLimited ? (
+            <div
+              className="card p-8 text-center flex flex-col items-center gap-6 shadow-xl border border-gray-100 animate-fade-in transition-all"
+              style={{
+                background: "linear-gradient(135deg, #1a2456 0%, #2C3E7D 100%)",
+                borderRadius: "24px",
+                border: "1px solid rgba(255,255,255,0.1)",
+                boxShadow: "0 20px 40px rgba(26, 36, 86, 0.25)"
+              }}
+            >
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center text-white animate-pulse"
                 style={{
-                  cursor: rateCount >= MAX_DAILY ? "not-allowed" : "pointer",
-                  background:
-                    rateCount >= MAX_DAILY
-                      ? "#9ca3af"
-                      : "linear-gradient(135deg,#e05c4b,#c94535)",
-                  boxShadow:
-                    rateCount >= MAX_DAILY
-                      ? "none"
-                      : "0 6px 20px rgba(224,92,75,0.35)",
+                  background: "rgba(255, 255, 255, 0.1)",
+                  border: "1px solid rgba(255,255,255,0.2)"
                 }}
               >
-                {rateCount >= MAX_DAILY
-                  ? "Daily Limit Reached"
-                  : "Validate My Idea"}
-                {rateCount < MAX_DAILY && <ChevronRight size={18} />}
-              </button>
+                <AlertCircle size={32} style={{ color: "#e05c4b" }} />
+              </div>
+
+              <div className="max-w-xl">
+                <h3 className="text-2xl font-bold mb-3 text-white">
+                  You've Used Your {MAX_DAILY} Free Validations
+                </h3>
+                <p className="text-gray-300 text-sm leading-relaxed">
+                  You've reached your daily validation quota. But your business setup journey doesn't have to wait! Take the next step with Avyanco's senior business setup experts for unlimited validations, custom legal guidance, and a tailored corporate setup roadmap.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-4 w-full justify-center mt-2 max-w-md">
+                <a
+                  href="https://avyanco.com/contact/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl font-bold text-sm text-white shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98]"
+                  style={{
+                    background: "linear-gradient(135deg,#e05c4b,#c94535)",
+                    boxShadow: "0 8px 25px rgba(224,92,75,0.4)"
+                  }}
+                >
+                  <Phone size={16} />
+                  Book Free Consultation
+                </a>
+
+                <a
+                  href={`https://wa.me/97145728800?text=${encodeURIComponent("Hi Avyanco! I have used my daily validation limit on IdeaProof and would like to book a free business setup consultation to discuss my idea.")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl font-bold text-sm text-white transition-all hover:scale-[1.02] border border-white/20 hover:bg-white/5 active:scale-[0.98]"
+                  style={{ background: "#25d366" }}
+                >
+                  <MessageCircle size={16} />
+                  Chat on WhatsApp
+                </a>
+              </div>
+
+              <p className="text-xs text-gray-400 mt-2">
+                Avyanco is the UAE's premier business setup advisory, helping 5,000+ entrepreneurs launch successfully.
+              </p>
             </div>
-          </form>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="card p-6 sm:p-8 flex flex-col gap-6">
+                {/* Business Idea */}
+                <div>
+                  <label
+                    htmlFor="businessIdea"
+                    className="block text-sm font-semibold mb-1.5"
+                    style={{ color: "#1a1f36" }}
+                  >
+                    Business Idea *
+                  </label>
+                  <textarea
+                    id="businessIdea"
+                    rows={4}
+                    maxLength={1000}
+                    placeholder="Describe your business idea in detail. What problem does it solve? What product or service are you offering?"
+                    value={formData.businessIdea}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, businessIdea: e.target.value }))
+                    }
+                    className="w-full rounded-xl border px-4 py-3 text-sm resize-none outline-none transition-all focus:border-avyanco-blue"
+                    style={{
+                      borderColor: errors.businessIdea ? "#ef4444" : "#dbe4f4",
+                      background: "#fafbff",
+                    }}
+                  />
+                  <div className="flex justify-between mt-1">
+                    {errors.businessIdea ? (
+                      <p className="text-xs text-red-500">{errors.businessIdea}</p>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="text-xs text-gray-400">
+                      {formData.businessIdea.length}/1000
+                    </span>
+                  </div>
+                </div>
+
+                {/* Emirate */}
+                <div>
+                  <label
+                    htmlFor="targetEmirate"
+                    className="block text-sm font-semibold mb-1.5"
+                    style={{ color: "#1a1f36" }}
+                  >
+                    Target Emirate *
+                  </label>
+                  <select
+                    id="targetEmirate"
+                    value={formData.targetEmirate}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, targetEmirate: e.target.value }))
+                    }
+                    className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all appearance-none"
+                    style={{
+                      borderColor: errors.targetEmirate ? "#ef4444" : "#dbe4f4",
+                      background: "#fafbff",
+                      color: formData.targetEmirate ? "#1a1f36" : "#9ca3af",
+                    }}
+                  >
+                    <option value="">Select emirate...</option>
+                    {EMIRATES.map((e) => (
+                      <option key={e} value={e}>
+                        {e}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.targetEmirate && (
+                    <p className="text-xs text-red-500 mt-1">{errors.targetEmirate}</p>
+                  )}
+                </div>
+
+                {/* Category chips */}
+                <div>
+                  <label className="block text-sm font-semibold mb-2" style={{ color: "#1a1f36" }}>
+                    Business Category *
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORIES.map((cat) => {
+                      const selected = formData.category.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          id={`cat-${cat.toLowerCase().replace(/[^a-z]/g, "-")}`}
+                          onClick={() => toggleCategory(cat)}
+                          className="text-xs font-medium px-3 py-1.5 rounded-full border transition-all"
+                          style={{
+                            cursor: isLimited ? "not-allowed" : "pointer",
+                            background: selected ? "#2c3e7d" : "white",
+                            color: selected ? "white" : "#4b5563",
+                            borderColor: selected ? "#2c3e7d" : "#e5e7eb",
+                          }}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {errors.category && (
+                    <p className="text-xs text-red-500 mt-1">{errors.category}</p>
+                  )}
+                </div>
+
+                {/* Budget */}
+                <div>
+                  <label className="block text-sm font-semibold mb-2" style={{ color: "#1a1f36" }}>
+                    Investment Budget *
+                  </label>
+                  <div className="flex flex-col gap-2">
+                    {BUDGETS.map((b) => {
+                      const selected = formData.budget === b;
+                      return (
+                        <label
+                          key={b}
+                          className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border transition-all"
+                          style={{
+                            borderColor: selected ? "#2c3e7d" : "#e5e7eb",
+                            background: selected ? "#eef1fb" : "white",
+                          }}
+                        >
+                          <div
+                            className="w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0"
+                            style={{
+                              borderColor: selected ? "#2c3e7d" : "#d1d5db",
+                              background: selected ? "#2c3e7d" : "transparent",
+                            }}
+                          >
+                            {selected && (
+                              <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                            )}
+                          </div>
+                          <input
+                            type="radio"
+                            name="budget"
+                            value={b}
+                            checked={selected}
+                            onChange={() => setFormData((p) => ({ ...p, budget: b }))}
+                            className="sr-only"
+                          />
+                          <span className="text-sm" style={{ color: selected ? "#2c3e7d" : "#4b5563" }}>
+                            {b}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.budget && (
+                    <p className="text-xs text-red-500 mt-1">{errors.budget}</p>
+                  )}
+                </div>
+
+                {/* Target Audience */}
+                <div>
+                  <label
+                    htmlFor="targetAudience"
+                    className="block text-sm font-semibold mb-1.5"
+                    style={{ color: "#1a1f36" }}
+                  >
+                    Target Audience *
+                  </label>
+                  <input
+                    id="targetAudience"
+                    type="text"
+                    placeholder="e.g. Expat families in Dubai, aged 30-45, middle-to-high income"
+                    value={formData.targetAudience}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, targetAudience: e.target.value }))
+                    }
+                    className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all"
+                    style={{
+                      borderColor: errors.targetAudience ? "#ef4444" : "#dbe4f4",
+                      background: "#fafbff",
+                    }}
+                  />
+                  {errors.targetAudience && (
+                    <p className="text-xs text-red-500 mt-1">{errors.targetAudience}</p>
+                  )}
+                </div>
+
+                {/* Unique Value */}
+                <div>
+                  <label
+                    htmlFor="uniqueValue"
+                    className="block text-sm font-semibold mb-1.5"
+                    style={{ color: "#1a1f36" }}
+                  >
+                    Unique Value Proposition *
+                  </label>
+                  <input
+                    id="uniqueValue"
+                    type="text"
+                    placeholder="e.g. First app to offer same-day organic grocery delivery in Abu Dhabi"
+                    value={formData.uniqueValue}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, uniqueValue: e.target.value }))
+                    }
+                    className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all"
+                    style={{
+                      borderColor: errors.uniqueValue ? "#ef4444" : "#dbe4f4",
+                      background: "#fafbff",
+                    }}
+                  />
+                  {errors.uniqueValue && (
+                    <p className="text-xs text-red-500 mt-1">{errors.uniqueValue}</p>
+                  )}
+                </div>
+
+                {/* Submit */}
+                <button
+                  id="validate-submit-btn"
+                  type="submit"
+                  disabled={isLimited}
+                  className="w-full flex items-center justify-center gap-2 font-bold text-base text-white rounded-xl py-4 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    cursor: isLimited ? "not-allowed" : "pointer",
+                    background:
+                      isLimited
+                        ? "#9ca3af"
+                        : "linear-gradient(135deg,#e05c4b,#c94535)",
+                    boxShadow:
+                      isLimited
+                        ? "none"
+                        : "0 6px 20px rgba(224,92,75,0.35)",
+                  }}
+                >
+                  {isLimited
+                    ? "Daily Limit Reached"
+                    : "Validate My Idea"}
+                  {!isLimited && <ChevronRight size={18} />}
+                </button>
+              </div>
+            </form>
+          )
         )}
+
       </div>
     </section>
   );
